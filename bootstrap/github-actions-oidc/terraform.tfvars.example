@@ -1,0 +1,12 @@
+aws_region        = "us-east-1"
+github_owner      = "your-github-user-or-org"
+github_repository = "eks-terraform-ci-cd"
+
+allowed_environments = [
+  "testing",
+  "staging"
+]
+
+allowed_branches = [
+  "main"
+]

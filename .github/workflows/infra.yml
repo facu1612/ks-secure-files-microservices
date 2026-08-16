@@ -1,0 +1,110 @@
+name: Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to operate on
+        required: true
+        type: choice
+        options:
+          - testing
+          - staging
+      component:
+        description: Terraform component
+        required: true
+        type: choice
+        options:
+          - vpc
+          - eks
+          - dns
+          - addons
+          - s3
+          - cognito
+          - ecr
+          - irsa
+      action:
+        description: Terraform action
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-1
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
+  PROJECT_NAME: ${{ vars.PROJECT_NAME }}
+  DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
+  API_DOMAIN_NAME: ${{ vars.API_DOMAIN_NAME }}
+  UPLOADS_BUCKET_NAME: ${{ vars.UPLOADS_BUCKET_NAME }}
+  CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+  KUBERNETES_VERSION: ${{ vars.KUBERNETES_VERSION }}
+  NODE_INSTANCE_TYPES: ${{ vars.NODE_INSTANCE_TYPES }}
+  NODE_DESIRED_SIZE: ${{ vars.NODE_DESIRED_SIZE }}
+  NODE_MIN_SIZE: ${{ vars.NODE_MIN_SIZE }}
+  NODE_MAX_SIZE: ${{ vars.NODE_MAX_SIZE }}
+  CLUSTER_ENDPOINT_PUBLIC_ACCESS_CIDRS: ${{ vars.CLUSTER_ENDPOINT_PUBLIC_ACCESS_CIDRS }}
+  GITHUB_ACTIONS_ROLE_ARN: ${{ vars.EKS_GITHUB_ACTIONS_ROLE_ARN }}
+  VPC_CIDR: ${{ vars.VPC_CIDR }}
+  VPC_AZS: ${{ vars.VPC_AZS }}
+  VPC_PUBLIC_SUBNETS: ${{ vars.VPC_PUBLIC_SUBNETS }}
+  VPC_PRIVATE_SUBNETS: ${{ vars.VPC_PRIVATE_SUBNETS }}
+  ECR_REPOSITORIES: ${{ vars.ECR_REPOSITORIES }}
+  ECR_MAX_IMAGES: ${{ vars.ECR_MAX_IMAGES }}
+
+jobs:
+  terraform:
+    name: Terraform ${{ inputs.action }} ${{ inputs.environment }}/${{ inputs.component }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validate AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Export Terraform variables
+        run: |
+          [ -n "$PROJECT_NAME" ] && echo "TF_VAR_project_name=$PROJECT_NAME" >> "$GITHUB_ENV"
+          [ -n "$DOMAIN_NAME" ] && echo "TF_VAR_domain_name=$DOMAIN_NAME" >> "$GITHUB_ENV"
+          [ -n "$API_DOMAIN_NAME" ] && echo "TF_VAR_api_domain_name=$API_DOMAIN_NAME" >> "$GITHUB_ENV"
+          [ -n "$UPLOADS_BUCKET_NAME" ] && echo "TF_VAR_bucket_name=$UPLOADS_BUCKET_NAME" >> "$GITHUB_ENV"
+          [ -n "$CLUSTER_NAME" ] && echo "TF_VAR_cluster_name=$CLUSTER_NAME" >> "$GITHUB_ENV"
+          [ -n "$KUBERNETES_VERSION" ] && echo "TF_VAR_kubernetes_version=$KUBERNETES_VERSION" >> "$GITHUB_ENV"
+          [ -n "$NODE_INSTANCE_TYPES" ] && echo "TF_VAR_node_instance_types=$NODE_INSTANCE_TYPES" >> "$GITHUB_ENV"
+          [ -n "$NODE_DESIRED_SIZE" ] && echo "TF_VAR_node_desired_size=$NODE_DESIRED_SIZE" >> "$GITHUB_ENV"
+          [ -n "$NODE_MIN_SIZE" ] && echo "TF_VAR_node_min_size=$NODE_MIN_SIZE" >> "$GITHUB_ENV"
+          [ -n "$NODE_MAX_SIZE" ] && echo "TF_VAR_node_max_size=$NODE_MAX_SIZE" >> "$GITHUB_ENV"
+          [ -n "$CLUSTER_ENDPOINT_PUBLIC_ACCESS_CIDRS" ] && echo "TF_VAR_cluster_endpoint_public_access_cidrs=$CLUSTER_ENDPOINT_PUBLIC_ACCESS_CIDRS" >> "$GITHUB_ENV"
+          [ -n "$GITHUB_ACTIONS_ROLE_ARN" ] && echo "TF_VAR_github_actions_role_arn=$GITHUB_ACTIONS_ROLE_ARN" >> "$GITHUB_ENV"
+          [ -n "$VPC_CIDR" ] && echo "TF_VAR_vpc_cidr=$VPC_CIDR" >> "$GITHUB_ENV"
+          [ -n "$VPC_AZS" ] && echo "TF_VAR_azs=$VPC_AZS" >> "$GITHUB_ENV"
+          [ -n "$VPC_PUBLIC_SUBNETS" ] && echo "TF_VAR_public_subnets=$VPC_PUBLIC_SUBNETS" >> "$GITHUB_ENV"
+          [ -n "$VPC_PRIVATE_SUBNETS" ] && echo "TF_VAR_private_subnets=$VPC_PRIVATE_SUBNETS" >> "$GITHUB_ENV"
+          [ -n "$ECR_REPOSITORIES" ] && echo "TF_VAR_repositories=$ECR_REPOSITORIES" >> "$GITHUB_ENV"
+          [ -n "$ECR_MAX_IMAGES" ] && echo "TF_VAR_max_images=$ECR_MAX_IMAGES" >> "$GITHUB_ENV"
+
+      - name: Run Terraform
+        run: |
+          chmod +x ./deploy-infra.sh
+          ./deploy-infra.sh "${{ inputs.environment }}" "${{ inputs.component }}" "${{ inputs.action }}"

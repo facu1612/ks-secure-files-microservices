@@ -1,0 +1,15 @@
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    container_name: auth-app
+    ports:
+      - "${PORT}:8000"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      - AWS_REGION=${AWS_REGION}
+    restart: unless-stopped

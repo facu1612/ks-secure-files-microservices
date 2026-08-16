@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: file-manage
+  labels:
+    app: file-manage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: file-manage
+  template:
+    metadata:
+      labels:
+        app: file-manage
+    spec:
+      serviceAccountName: file-manage
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: file-manage
+          image: ${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/file-manage:${IMAGE_TAG}
+          imagePullPolicy: Always
+
+          ports:
+            - containerPort: 8001
+
+          envFrom:
+            - configMapRef:
+                name: file-manage-config
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+
+          livenessProbe:
+            httpGet:
+              path: /file-manage/api/v1/health
+              port: 8001
+            initialDelaySeconds: 20
+            periodSeconds: 10
+
+          readinessProbe:
+            httpGet:
+              path: /file-manage/api/v1/health
+              port: 8001
+            initialDelaySeconds: 10
+            periodSeconds: 5

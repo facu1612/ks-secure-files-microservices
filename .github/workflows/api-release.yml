@@ -1,0 +1,312 @@
+name: API Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to release to
+        required: true
+        type: choice
+        options:
+          - testing
+          - staging
+      service:
+        description: API to build
+        required: true
+        type: choice
+        options:
+          - auth
+          - file-manage
+      bump:
+        description: Semantic version bump
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      deploy_to_eks:
+        description: Deploy the new image to EKS
+        required: true
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - app/auth/**
+      - app/file-manage/**
+      - k8s/auth/**
+      - k8s/file-manage/**
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-1
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
+
+jobs:
+  detect-services:
+    name: Detect services
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.services.outputs.services }}
+      release_environment: ${{ steps.context.outputs.release_environment }}
+      bump: ${{ steps.context.outputs.bump }}
+      deploy_to_eks: ${{ steps.context.outputs.deploy_to_eks }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release context
+        id: context
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "release_environment=${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+            echo "bump=${{ inputs.bump }}" >> "$GITHUB_OUTPUT"
+            echo "deploy_to_eks=${{ inputs.deploy_to_eks }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_environment=testing" >> "$GITHUB_OUTPUT"
+            echo "bump=patch" >> "$GITHUB_OUTPUT"
+            echo "deploy_to_eks=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Detect changed services
+        id: services
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            case "${{ inputs.service }}" in
+              auth)
+                services='["auth"]'
+                ;;
+              file-manage)
+                services='["file-manage"]'
+                ;;
+            esac
+          else
+            changed_services="$(
+              git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" \
+                | awk -F/ '/^app\/(auth|file-manage)\// || /^k8s\/(auth|file-manage)\// { print $2 }' \
+                | sort -u
+            )"
+
+            services="["
+            separator=""
+            for service in $changed_services; do
+              services="${services}${separator}\"${service}\""
+              separator=","
+            done
+            services="${services}]"
+          fi
+
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "Selected services: $services"
+
+  build-and-release:
+    name: Release ${{ matrix.service }}
+    needs:
+      - detect-services
+    if: needs.detect-services.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.detect-services.outputs.release_environment }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.detect-services.outputs.services) }}
+
+    env:
+      RELEASE_ENVIRONMENT: ${{ needs.detect-services.outputs.release_environment }}
+      BUMP: ${{ needs.detect-services.outputs.bump }}
+      DEPLOY_TO_EKS: ${{ needs.detect-services.outputs.deploy_to_eks }}
+      SERVICE: ${{ matrix.service }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        if: env.DEPLOY_TO_EKS == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve AWS account
+        id: aws
+        run: |
+          account_id="$(aws sts get-caller-identity --query Account --output text)"
+          echo "account_id=$account_id" >> "$GITHUB_OUTPUT"
+          echo "ecr_registry=$account_id.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "$GITHUB_OUTPUT"
+
+      - name: Login to ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "${{ steps.aws.outputs.ecr_registry }}"
+
+      - name: Calculate next image tag
+        id: version
+        run: |
+          latest_tag="$(
+            aws ecr describe-images \
+              --repository-name "$SERVICE" \
+              --region "$AWS_REGION" \
+              --query 'imageDetails[?imageTags!=null].imageTags[]' \
+              --output text 2>/dev/null \
+              | tr '\t' '\n' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V \
+              | tail -n 1 || true
+          )"
+
+          if [ "$latest_tag" = "None" ] || [ -z "$latest_tag" ]; then
+            latest_tag="0.0.0"
+          fi
+
+          clean_tag="${latest_tag#v}"
+          if ! echo "$clean_tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            clean_tag="0.0.0"
+          fi
+
+          major="$(echo "$clean_tag" | cut -d. -f1)"
+          minor="$(echo "$clean_tag" | cut -d. -f2)"
+          patch="$(echo "$clean_tag" | cut -d. -f3)"
+
+          case "$BUMP" in
+            patch)
+              patch=$((patch + 1))
+              ;;
+            minor)
+              minor=$((minor + 1))
+              patch=0
+              ;;
+            major)
+              major=$((major + 1))
+              minor=0
+              patch=0
+              ;;
+          esac
+
+          new_tag="${major}.${minor}.${patch}"
+          echo "image_tag=$new_tag" >> "$GITHUB_OUTPUT"
+          echo "Latest tag: $latest_tag"
+          echo "New tag: $new_tag"
+
+      - name: Build image
+        run: |
+          ecr_repo="${{ steps.aws.outputs.ecr_registry }}/$SERVICE"
+          image_tag="${{ steps.version.outputs.image_tag }}"
+
+          docker build \
+            --target prod \
+            -t "$SERVICE:$image_tag" \
+            -t "$ecr_repo:$image_tag" \
+            -t "$ecr_repo:$RELEASE_ENVIRONMENT-latest" \
+            "app/$SERVICE"
+
+      - name: Push image
+        run: |
+          ecr_repo="${{ steps.aws.outputs.ecr_registry }}/$SERVICE"
+          image_tag="${{ steps.version.outputs.image_tag }}"
+
+          docker push "$ecr_repo:$image_tag"
+          docker push "$ecr_repo:$RELEASE_ENVIRONMENT-latest"
+
+      - name: Configure kubectl
+        if: env.DEPLOY_TO_EKS == 'true'
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "eks-$RELEASE_ENVIRONMENT"
+
+      - name: Install envsubst
+        if: env.DEPLOY_TO_EKS == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext-base
+
+      - name: Resolve runtime configuration
+        if: env.DEPLOY_TO_EKS == 'true'
+        id: runtime
+        run: |
+          if [ -z "$TF_STATE_BUCKET" ]; then
+            echo "TF_STATE_BUCKET repository/environment variable is required"
+            exit 1
+          fi
+
+          state_region="${TF_STATE_REGION:-$AWS_REGION}"
+
+          terraform -chdir=environment/$RELEASE_ENVIRONMENT/cognito init \
+            -reconfigure \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=$RELEASE_ENVIRONMENT/cognito/terraform.tfstate" \
+            -backend-config="region=$state_region" \
+            -backend-config="encrypt=true"
+
+          user_pool_id="$(terraform -chdir=environment/$RELEASE_ENVIRONMENT/cognito output -raw user_pool_id)"
+          client_id="$(terraform -chdir=environment/$RELEASE_ENVIRONMENT/cognito output -raw client_id)"
+
+          echo "user_pool_id=$user_pool_id" >> "$GITHUB_OUTPUT"
+          echo "client_id=$client_id" >> "$GITHUB_OUTPUT"
+
+          if [ "$SERVICE" = "file-manage" ]; then
+            terraform -chdir=environment/$RELEASE_ENVIRONMENT/s3 init \
+              -reconfigure \
+              -backend-config="bucket=$TF_STATE_BUCKET" \
+              -backend-config="key=$RELEASE_ENVIRONMENT/s3/terraform.tfstate" \
+              -backend-config="region=$state_region" \
+              -backend-config="encrypt=true"
+
+            bucket_name="$(terraform -chdir=environment/$RELEASE_ENVIRONMENT/s3 output -raw bucket_name)"
+            echo "bucket_name=$bucket_name" >> "$GITHUB_OUTPUT"
+            echo "irsa_role_name=upload-service-$RELEASE_ENVIRONMENT" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy auth
+        if: env.DEPLOY_TO_EKS == 'true' && env.SERVICE == 'auth'
+        working-directory: k8s/auth
+        env:
+          ACCOUNT_ID: ${{ steps.aws.outputs.account_id }}
+          IMAGE_TAG: ${{ steps.version.outputs.image_tag }}
+          USER_POOL_ID: ${{ steps.runtime.outputs.user_pool_id }}
+          CLIENT_ID: ${{ steps.runtime.outputs.client_id }}
+        run: |
+          kubectl create namespace "$RELEASE_ENVIRONMENT" --dry-run=client -o yaml | kubectl apply -f -
+
+          envsubst < configmap.yaml | kubectl apply -n "$RELEASE_ENVIRONMENT" -f -
+          envsubst < deployment.yaml | kubectl apply -n "$RELEASE_ENVIRONMENT" -f -
+          kubectl apply -n "$RELEASE_ENVIRONMENT" -f service.yaml
+
+          kubectl rollout status deployment/auth -n "$RELEASE_ENVIRONMENT"
+
+      - name: Deploy file-manage
+        if: env.DEPLOY_TO_EKS == 'true' && env.SERVICE == 'file-manage'
+        working-directory: k8s/file-manage
+        env:
+          ACCOUNT_ID: ${{ steps.aws.outputs.account_id }}
+          IMAGE_TAG: ${{ steps.version.outputs.image_tag }}
+          USER_POOL_ID: ${{ steps.runtime.outputs.user_pool_id }}
+          CLIENT_ID: ${{ steps.runtime.outputs.client_id }}
+          BUCKET_NAME: ${{ steps.runtime.outputs.bucket_name }}
+          PRESIGNED_URL_EXPIRATION: "300"
+          IRSA_ROLE_NAME: ${{ steps.runtime.outputs.irsa_role_name }}
+        run: |
+          kubectl create namespace "$RELEASE_ENVIRONMENT" --dry-run=client -o yaml | kubectl apply -f -
+
+          envsubst < configmap.yaml | kubectl apply -n "$RELEASE_ENVIRONMENT" -f -
+          envsubst < deployment.yaml | kubectl apply -n "$RELEASE_ENVIRONMENT" -f -
+          envsubst < serviceaccount.yaml | kubectl apply -n "$RELEASE_ENVIRONMENT" -f -
+          kubectl apply -n "$RELEASE_ENVIRONMENT" -f service.yaml
+
+          kubectl rollout status deployment/file-manage -n "$RELEASE_ENVIRONMENT"

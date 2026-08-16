@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: file-manage-config
+data:
+  AWS_REGION: "${AWS_REGION}"
+  COGNITO_USER_POOL_ID: "${USER_POOL_ID}"
+  COGNITO_CLIENT_ID: "${CLIENT_ID}"
+  BUCKET_NAME: "${BUCKET_NAME}"
+  PRESIGNED_URL_EXPIRATION: "${PRESIGNED_URL_EXPIRATION}"
