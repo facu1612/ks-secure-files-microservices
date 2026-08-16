@@ -30,14 +30,6 @@ on:
         required: true
         type: boolean
         default: true
-  push:
-    branches:
-      - main
-    paths:
-      - app/auth/**
-      - app/file-manage/**
-      - k8s/auth/**
-      - k8s/file-manage/**
 
 permissions:
   contents: read
