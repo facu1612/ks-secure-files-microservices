@@ -1,8 +1,3 @@
-variable "aws_region" {
-  description = "AWS region used by the bootstrap provider."
-  type        = string
-  default     = "us-east-1"
-}
 
 variable "github_owner" {
   description = "GitHub user or organization login as it appears in the OIDC subject."
