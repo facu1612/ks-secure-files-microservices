@@ -1,0 +1,12 @@
+aws_region = "us-east-1"
+
+# Match the immutable OIDC subject prefix returned by GitHub for this repository.
+github_owner         = "facu1612"
+github_owner_id      = "23106507"
+github_repository    = "ks-secure-files-microservices"
+github_repository_id = "1335559970"
+
+# Each GitHub Environment must be named <workload>-<environment>.
+environments = ["testing", "staging"]
+workloads    = ["infra", "deploy"]
+role_prefix  = "github-eks"
