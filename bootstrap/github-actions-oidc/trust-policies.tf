@@ -2,33 +2,24 @@ data "aws_iam_policy_document" "github_trust" {
   for_each = local.roles
 
   statement {
-    effect = "Allow"
-
-    actions = [
-      "sts:AssumeRoleWithWebIdentity"
-    ]
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
 
     principals {
-      type = "Federated"
-
-      identifiers = [
-        aws_iam_openid_connect_provider.github_actions.arn
-      ]
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
     }
 
     condition {
       test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:aud"
-      values   = ["sts.amazonaws.com"]
+      variable = "${local.oidc_host}:aud"
+      values   = [local.oidc_audience]
     }
 
     condition {
       test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:sub"
-
-      values = [
-        "repo:${local.github_repo}:environment:${each.key}"
-      ]
+      variable = "${local.oidc_host}:sub"
+      values   = ["repo:${local.github_repo}:environment:${each.key}"]
     }
   }
 }
