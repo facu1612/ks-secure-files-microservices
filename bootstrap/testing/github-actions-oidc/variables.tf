@@ -24,3 +24,8 @@ variable "github_repository" {
 variable "github_repository_id" {
   type = string
 }
+
+variable "infra_state_bucket_name" {
+  description = "S3 bucket used for Terraform remote state"
+  type        = string
+}
