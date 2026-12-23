@@ -10,4 +10,17 @@ locals {
       workload    = pair[1]
     }
   }
+
+  deploy_roles = {
+    for key, role in local.roles :
+    key => role
+  if role.workload == "deploy"
+  }
+
+  infra_roles = {
+  for key, role in local.roles :
+  key => role
+  if role.workload == "infra"
+}
+
 }

@@ -72,6 +72,21 @@ variable "role_prefix" {
   }
 }
 
+variable "deploy_ecr_repositories" {
+  description = "ECR repositories that deployment roles can access"
+  type        = set(string)
+
+  default = [
+    "auth",
+    "file-manage"
+  ]
+}
+
+variable "infra_state_bucket_name" {
+  description = "S3 bucket used for Terraform remote state"
+  type        = string
+}
+
 variable "tags" {
   description = "Common tags for the GitHub OIDC provider and all pipeline roles."
   type        = map(string)
