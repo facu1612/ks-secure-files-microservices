@@ -1,8 +1,3 @@
-variable "aws_region" {
-  description = "AWS region used by the bootstrap provider."
-  type        = string
-  default     = "us-east-1"
-}
 
 variable "github_owner" {
   description = "GitHub user or organization login as it appears in the OIDC subject."
@@ -75,6 +70,21 @@ variable "role_prefix" {
     condition     = can(regex("^[a-zA-Z0-9_+=,.@-]+$", var.role_prefix))
     error_message = "The role prefix must be nonempty and contain only valid IAM role name characters."
   }
+}
+
+variable "deploy_ecr_repositories" {
+  description = "ECR repositories that deployment roles can access"
+  type        = set(string)
+
+  default = [
+    "auth",
+    "file-manage"
+  ]
+}
+
+variable "infra_state_bucket_name" {
+  description = "S3 bucket used for Terraform remote state"
+  type        = string
 }
 
 variable "tags" {

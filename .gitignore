@@ -6,7 +6,6 @@
 
 # Terraform
 .terraform/
-.terraform.lock.hcl
 terraform.tfvars
 *.auto.tfvars
 *.auto.tfvars.json
@@ -67,3 +66,5 @@ target/
 db.sqlite3
 db.sqlite3-journal
 tempCodeRunnerFile.py
+
+.gitignore

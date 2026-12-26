@@ -1,0 +1,9 @@
+aws_region     = "us-east-1"
+aws_account_id = "664267705833"
+
+github_owner         = "facu1612"
+github_owner_id      = "23106507"
+github_repository    = "ks-secure-files-microservices"
+github_repository_id = "1335559970"
+
+infra_state_bucket_name = "testing-tfstate-kuber-664267705833"

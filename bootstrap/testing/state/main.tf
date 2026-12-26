@@ -1,9 +1,12 @@
 resource "aws_s3_bucket" "tfstate" {
   bucket = var.bucket_name
+  lifecycle {
+    prevent_destroy = true
+  }
 
   tags = {
     Name        = var.bucket_name
-    Environment = "testing"
+    Environment = var.environment
     ManagedBy   = "terraform"
     Purpose     = "tfstate"
   }
