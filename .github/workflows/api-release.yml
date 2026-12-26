@@ -106,7 +106,7 @@ jobs:
       - detect-services
     if: needs.detect-services.outputs.services != '[]'
     runs-on: ubuntu-latest
-    environment: ${{ needs.detect-services.outputs.release_environment }}
+    environment: deploy-${{ needs.detect-services.outputs.release_environment }}
 
     strategy:
       fail-fast: false
