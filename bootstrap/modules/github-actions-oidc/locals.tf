@@ -18,9 +18,9 @@ locals {
   }
 
   infra_roles = {
-  for key, role in local.roles :
-  key => role
+    for key, role in local.roles :
+    key => role
   if role.workload == "infra"
-}
+  }
 
 }
