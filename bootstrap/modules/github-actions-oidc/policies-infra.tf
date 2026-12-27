@@ -37,6 +37,25 @@ data "aws_iam_policy_document" "infra" {
     ]
   }
 
+  statement {
+    sid    = "TerraformStateLock"
+    effect = "Allow"
+
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject"
+    ]
+
+    resources = [
+      for component in [
+        "vpc", "eks", "addons", "s3",
+        "cognito", "ecr", "dns", "irsa"
+      ] :
+      "arn:${data.aws_partition.current.partition}:s3:::${var.infra_state_bucket_name}/${each.value.environment}/${component}/terraform.tfstate.tflock"
+    ]
+  }
+
   # ECR
 
   statement {
