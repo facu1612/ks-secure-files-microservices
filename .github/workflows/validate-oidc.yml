@@ -1,0 +1,71 @@
+name: Validate AWS OIDC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-oidc:
+    name: Validate ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: infra-testing
+            role: github-eks-infra-testing
+          - environment: deploy-testing
+            role: github-eks-deploy-testing
+
+    environment: ${{ matrix.environment }}
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Validate configuration
+        env:
+          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          AWS_ROLE_TO_ASSUME: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          test -n "$AWS_ACCOUNT_ID"
+          test -n "$AWS_ROLE_TO_ASSUME"
+          test -n "$AWS_REGION"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: oidc-validation
+
+      - name: Validate AWS identity
+        env:
+          EXPECTED_ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
+          EXPECTED_ROLE: ${{ matrix.role }}
+        run: |
+          aws sts get-caller-identity
+
+          ACCOUNT_ID=$(aws sts get-caller-identity \
+            --query Account --output text)
+
+          ROLE_ARN=$(aws sts get-caller-identity \
+            --query Arn --output text)
+
+          if [[ "$ACCOUNT_ID" != "$EXPECTED_ACCOUNT" ]]; then
+            echo "Unexpected AWS account"
+            exit 1
+          fi
+
+          if [[ "$ROLE_ARN" != "arn:aws:sts::$EXPECTED_ACCOUNT:assumed-role/$EXPECTED_ROLE/"* ]]; then
+            echo "Unexpected IAM role"
+            exit 1
+          fi
+
+          echo "OIDC authentication successful"

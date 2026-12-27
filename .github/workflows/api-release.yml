@@ -106,7 +106,7 @@ jobs:
       - detect-services
     if: needs.detect-services.outputs.services != '[]'
     runs-on: ubuntu-latest
-    environment: ${{ needs.detect-services.outputs.release_environment }}
+    environment: deploy-${{ needs.detect-services.outputs.release_environment }}
 
     strategy:
       fail-fast: false
@@ -132,8 +132,9 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
 
       - name: Resolve AWS account
         id: aws
