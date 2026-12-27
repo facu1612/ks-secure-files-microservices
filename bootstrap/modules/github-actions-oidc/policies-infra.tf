@@ -106,7 +106,8 @@ data "aws_iam_policy_document" "infra" {
       "ec2:DescribeVpcEndpoints",
       "ec2:DescribeVpcEndpointServices",
       "ec2:DescribeAccountAttributes",
-      "ec2:DescribeTags"
+      "ec2:DescribeTags",
+      "ec2:DescribePrefixLists"
     ]
 
     resources = ["*"]
