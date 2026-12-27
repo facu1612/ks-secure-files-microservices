@@ -2,9 +2,8 @@
 data "aws_iam_policy_document" "infra" {
   for_each = local.infra_roles
 
-  # ============================================================
   # Terraform State
-  # ============================================================
+
 
   statement {
     sid    = "TerraformStateBucket"
@@ -38,9 +37,7 @@ data "aws_iam_policy_document" "infra" {
     ]
   }
 
-  # ============================================================
   # ECR
-  # ============================================================
 
   statement {
     sid    = "ECRRepositoryManagement"
@@ -66,9 +63,8 @@ data "aws_iam_policy_document" "infra" {
     ]
   }
 
-  # ============================================================
   # VPC - Read Access
-  # ============================================================
+  
 
   statement {
     sid    = "VPCReadAccess"
@@ -103,9 +99,9 @@ data "aws_iam_policy_document" "infra" {
     }
   }
 
-  # ============================================================
+
   # VPC - Resource Management
-  # ============================================================
+
 
   statement {
     sid    = "VPCManagement"
@@ -173,9 +169,8 @@ data "aws_iam_policy_document" "infra" {
     }
   }
 
-  # ============================================================
   # VPC - Tag Management
-  # ============================================================
+  
 
   statement {
     sid    = "VPCTagManagement"
@@ -203,9 +198,9 @@ data "aws_iam_policy_document" "infra" {
   }
 }
 
-# ==============================================================
+
 # IAM Managed Policy
-# ==============================================================
+
 
 resource "aws_iam_policy" "infra" {
   for_each = local.infra_roles
