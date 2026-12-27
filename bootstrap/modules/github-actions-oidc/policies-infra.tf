@@ -129,6 +129,10 @@ data "aws_iam_policy_document" "infra" {
 
     actions = [
       # VPC
+      # Elastic IP
+      "ec2:AllocateAddress",
+      "ec2:DisassociateAddress",
+      "ec2:ReleaseAddress",
       "ec2:CreateVpc",
       "ec2:DeleteVpc",
       "ec2:ModifyVpcAttribute",
