@@ -14,13 +14,13 @@ locals {
   deploy_roles = {
     for key, role in local.roles :
     key => role
-  if role.workload == "deploy"
+    if role.workload == "deploy"
   }
 
   infra_roles = {
     for key, role in local.roles :
     key => role
-  if role.workload == "infra"
+    if role.workload == "infra"
   }
 
 }
